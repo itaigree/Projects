@@ -56,7 +56,7 @@ h1 { font-size: 2rem; line-height: 1.2; font-weight: 600; letter-spacing: -.01em
 .act { display: inline-flex; align-items: center; min-height: 2.75rem; font: inherit; font-weight: 500; }
 button.act { background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: .2em; text-decoration-thickness: 1px; white-space: nowrap; }
 button.act:hover { text-decoration-thickness: 2px; }
-button.act:disabled { opacity: .6; cursor: default; text-decoration: none; }
+button.act[aria-disabled] { opacity: .6; cursor: default; text-decoration: none; }
 
 main { padding-block: .5rem 1rem; }
 .project { padding-block: 1.5rem .5rem; border-bottom: 1px solid var(--line); }
@@ -101,84 +101,111 @@ const PROJECTS = [
   { repo: 'smartask', name: 'SmartTask' },
   { repo: 'Animalstoothbrush', name: 'Animal Toothbrush' },
 ];
-const SAVED = 'projects-status-v1';
+const SAVED = 'projects-status-v2'; // a new number whenever the saved shape changes
 const MAX_PAGES = 3; // 100 pull requests each; GitHub allows 10 searches a minute without signing in
 
 // ---- Reading a pull request's description: the same rules as .github/workflows/pr-status.yml in each repo ----
 
 const FIELDS = ['מצב', 'ממך', 'החלטה', 'הצעד הבא'];
 const FIELD = new RegExp('^\\s*(?:[-*+>]\\s+)?(?:\\*\\*)?(' + FIELDS.join('|') + ')(?:\\*\\*)?\\s*:(?:\\*\\*)?[ \\t]*(.*)$');
-const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s/;
-const BOX = /^\s*(?:[-*+]|\d+[.)])\s+\[([ xX])\]\s+(\S.*)$/;
-const NOTHING = /^(?:[-*+] )?[*_]*(?:כלום|אין)[*_]*\s*(?:[.!,;(–—-].*)?$|^אין\s+(?:כרגע\s+)?(?:החלט|שאל|שום|צורך|מה\s)/;
-const DECIDED = /^[*_]*הוחלט/;
+const LONG = ['ממך', 'החלטה'];
+const ITEM = /^(\s*)(?:[-*+]|\d+[.)])\s+(?:\[([ xX]?)\]\s*)?(.*)$/;
+const NOTHING = /^(?:[-*+] )?[*_]*(?:כלום|אין)[*_]*[ \t]*(?:[.!,;(–—-].*)?$/;
+const DECIDED = /^(?:[-*+] )?[*_]*הוחלט/;
 
 function readStatus(body) {
   const lines = (body || '').replace(/\p{Cf}/gu, '').replace(/\r/g, '').replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/^```[\s\S]*?^```/gm, '').replace(/^(?:🤖 Generated with|https:\/\/claude\.ai\/code\/).*$/gmu, '').split('\n');
+    .replace(/^```[\s\S]*?^```/gm, '  (קטע קוד, מופיע ב-GitHub)').replace(/^(?:🤖 Generated with|https:\/\/claude\.ai\/code\/).*$/gmu, '').split('\n');
   const found = {};
   let current = null;
-  lines.forEach((line, i) => {
+  for (const line of lines) {
     const m = line.match(FIELD);
-    if (m && !(m[1] in found)) { current = m[1]; found[current] = [m[2]]; return; }
+    if (m && !(m[1] in found)) { current = m[1]; found[current] = [m[2]]; continue; }
     if (/^\s*(#{1,6}\s|---+\s*$)/.test(line)) current = null;
-    else if (current && line.trim()) found[current].push(line);
-    else if (current && found[current].some(l => l.trim())
-      && !LIST_ITEM.test(lines.slice(i).find(l => l.trim()) || '')) current = null;
-  });
-  if (!found['מצב'] || !found['ממך']) return null;
+    else if (current && (line.trim() || LONG.includes(current))) found[current].push(line);
+    else if (current && found[current].some(l => l.trim())) current = null;
+  }
+  // A description edited after the merge isn't checked again, so a task counts even when another line is gone
+  if (!Object.keys(found).length) return null;
   const text = f => (found[f] || []).join('\n').trim();
   return { state: text('מצב'), tasks: openTasks(text('ממך')), decision: openDecision(text('החלטה')), next: text('הצעד הבא') };
 }
 
+// Every list item that isn't ticked, with or without a box. Text that stands before items goes with the first open one.
 function openTasks(text) {
-  if (!text || NOTHING.test(text)) return [];
-  const tasks = [];
+  const items = [];
+  let before = [], gap = false;
   for (const line of text.split('\n')) {
-    const m = line.match(BOX);
-    if (m) tasks.push({ done: m[1] !== ' ', text: m[2] });
-    else if (tasks.length && line.trim()) tasks[tasks.length - 1].text += '\n' + line.trim();
+    if (!line.trim()) { gap = true; continue; }
+    const m = line.match(ITEM);
+    const item = items[items.length - 1];
+    if (m && (m[1].length < 2 || m[2] !== undefined)) items.push({ done: /x/i.test(m[2] || ''), text: m[3], before }), before = [];
+    else if (item && !before.length && (!gap || /^\s/.test(line))) item.text += '\n' + line.trim();
+    else before.push(line.trim());
+    gap = false;
   }
-  // Text without boxes can't be ticked off, but it must not be lost either
-  return tasks.length ? tasks.filter(t => !t.done).map(t => t.text) : [text];
+  if (!items.length || (items.length === 1 && NOTHING.test(text))) return !text || NOTHING.test(text) ? [] : [text];
+  const open = [];
+  let heading = [];
+  for (const item of items) {
+    if (item.before.length) heading = item.before;
+    if (item.done || NOTHING.test(item.text)) continue;
+    open.push([...heading, item.text].join('\n'));
+    heading = [];
+  }
+  if (before.length && open.length) open[open.length - 1] += '\n' + before.join('\n');
+  return open;
 }
 
 function openDecision(text) {
-  return !text || NOTHING.test(text) || DECIDED.test(text) ? '' : text;
+  if (!text || DECIDED.test(text)) return '';
+  if (/\?|\sאו\s|\n/.test(text)) return text;
+  return NOTHING.test(text) || /^(?:אין|לא נדרש|לא צריך)/.test(text) ? '' : text;
 }
 
 // ---- GitHub ----
 
 async function search(query, page = 1) {
   const url = `https://api.github.com/search/issues?q=${encodeURIComponent(query)}&sort=updated&order=desc&per_page=100&page=${page}`;
-  const res = await fetch(url, { headers: { accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(20000), cache: 'no-store' });
-  if (res.ok) return res.json();
-  const error = new Error(`GitHub ${res.status}`);
-  if ((res.status === 403 || res.status === 429)) {
-    error.busy = true;
-    const reset = Number(res.headers.get('x-ratelimit-reset')) * 1000 - Date.now();
-    if (reset > 0 && reset < 90000) error.retryIn = reset + 1000;
+  // Not AbortSignal.timeout: iPhones that stop at iOS 15 don't have it
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), 20000);
+  try {
+    const res = await fetch(url, { headers: { accept: 'application/vnd.github+json' }, signal: stop.signal, cache: 'no-store' });
+    if (res.ok) return await res.json();
+    const error = new Error(`GitHub ${res.status}`);
+    if (res.status === 403 || res.status === 429) {
+      // The limit starts over every minute. The phone's clock may be off, so the wait is kept within that minute.
+      const wait = Number(res.headers.get('x-ratelimit-reset')) * 1000 - Date.now();
+      error.retryIn = wait > 0 && wait < 61000 ? Math.max(wait, 4000) + 1000 : 60000;
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
   }
-  throw error;
 }
 
-async function readGitHub() {
+async function readGitHub(before) {
   // Only what the owner's account wrote: the repos are public and anyone can open an issue there
   const mine = `author:${OWNER} ${PROJECTS.map(p => `repo:${OWNER}/${p.repo}`).join(' ')}`;
-  const [first, issues] = await Promise.all([search(`is:pr ${mine}`), search(`is:issue is:open ${mine}`)]);
+  const maybe = promise => promise.catch(e => { console.error(e); return null; });
+  const [first, issues] = await Promise.all([search(`is:pr ${mine}`), maybe(search(`is:issue is:open ${mine}`))]);
   const pages = Math.min(Math.ceil(first.total_count / 100), MAX_PAGES);
-  const more = await Promise.all(Array.from({ length: Math.max(pages - 1, 0) }, (_, i) => search(`is:pr ${mine}`, i + 2)));
+  const more = await Promise.all(Array.from({ length: Math.max(pages - 1, 0) }, (_, i) => maybe(search(`is:pr ${mine}`, i + 2))));
   const all = [first, ...more];
   const repoOf = i => i.repository_url.split('/').pop();
-  const pulls = all.flatMap(p => p.items).filter(i => i.state === 'open' || i.pull_request.merged_at).map(i => ({
+  const items = all.flatMap(p => p ? p.items : []);
+  const pulls = items.filter(i => i.state === 'open' || i.pull_request.merged_at).map(i => ({
     repo: repoOf(i), url: i.html_url, title: i.title, open: i.state === 'open', draft: !!i.draft,
     at: i.pull_request.merged_at || i.created_at, status: readStatus(i.body),
   }));
   return {
     at: Date.now(),
-    partial: [...all, issues].some(r => r.incomplete_results),
+    partial: all.some(p => !p || p.incomplete_results),
+    limited: first.total_count > MAX_PAGES * 100,
+    noIssues: !issues || issues.incomplete_results,
     pulls: [...new Map(pulls.map(p => [p.url, p])).values()].sort((a, b) => b.at.localeCompare(a.at)),
-    issues: issues.items.map(i => ({ repo: repoOf(i), url: i.html_url, title: i.title, at: i.created_at })),
+    issues: issues ? issues.items.map(i => ({ repo: repoOf(i), url: i.html_url, title: i.title, at: i.created_at })) : before ? before.issues : [],
   };
 }
 
@@ -197,13 +224,13 @@ const link = (href, text, className = '') => el('a', { href, className }, text);
 // English inside the Hebrew page keeps its own direction
 const phrase = text => HEBREW.test(text) ? el('bdi', { dir: 'rtl' }, ...rich(text)) : el('bdi', { dir: 'ltr' }, ...rich(text));
 
-// **bold**, `code`, [text](https://...) and bare https:// links; everything else stays plain text
+// **bold**, `code`, [text](https://...) and bare links; everything else stays plain text
 function rich(text) {
   const parts = [];
   let last = 0;
-  for (const m of text.matchAll(/\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\((https:\/\/[^\s)]+)\)|https:\/\/[^\s<>)\]]*[^\s<>)\].,;:!?]/g)) {
+  for (const m of text.matchAll(/\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|https?:\/\/[^\s<>)\]]*[^\s<>)\].,;:!?]/g)) {
     parts.push(text.slice(last, m.index));
-    if (m[1]) parts.push(el('b', {}, m[1]));
+    if (m[1]) parts.push(el('b', {}, ...rich(m[1])));
     else if (m[2]) parts.push(el('code', { dir: 'ltr' }, m[2]));
     else if (m[3]) parts.push(link(m[4], m[3]));
     else parts.push(el('bdi', { dir: 'ltr' }, link(m[0], m[0])));
@@ -216,10 +243,11 @@ function rich(text) {
 const relative = new Intl.RelativeTimeFormat('he', { numeric: 'auto' });
 function ago(at) {
   const date = new Date(at), minutes = Math.round((Date.now() - date) / 60000);
+  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 86400000);
   const text = minutes < 1 ? 'עכשיו'
     : minutes < 60 ? relative.format(-minutes, 'minute')
     : minutes < 60 * 24 ? relative.format(-Math.round(minutes / 60), 'hour')
-    : minutes < 60 * 24 * 30 ? relative.format(-Math.round(minutes / 1440), 'day')
+    : days < 30 ? relative.format(-days, 'day')
     : date.toLocaleDateString('he', { day: 'numeric', month: 'long', year: 'numeric' });
   // Hebrew's own format adds the number after the words: "לפני שעה (1)"
   return el('time', { dateTime: date.toISOString(), title: date.toLocaleString('he') }, text.replace(/\s*\p{Cf}*\(\d+\)\p{Cf}*/u, ''));
@@ -238,7 +266,7 @@ function waitingIn(data) {
 function drawProject(project, data, waiting) {
   const pulls = data.pulls.filter(p => p.repo === project.repo);
   const merged = pulls.filter(p => !p.open);
-  const last = merged[0], told = merged.find(p => p.status);
+  const last = merged[0], told = merged.find(p => p.status && p.status.state);
   const page = `https://github.com/${OWNER}/${project.repo}`;
   const card = el('article', { className: 'project' },
     el('header', {},
@@ -268,15 +296,18 @@ function drawProject(project, data, waiting) {
   return { card, at: last ? last.at : '' };
 }
 
-function draw(data, { failed = false } = {}) {
+// how: 'read' just now, 'saved' and being read again, or 'failed' to read again
+function draw(data, how) {
   const waiting = waitingIn(data);
-  const silent = PROJECTS.filter(p => !data.pulls.some(pr => pr.repo === p.repo && !pr.open && pr.status));
-  const read = !failed && !data.partial, sure = read && !silent.length;
+  const silent = PROJECTS.filter(p => !data.pulls.some(pr => pr.repo === p.repo && !pr.open && pr.status && pr.status.state));
+  const read = how === 'read' && !data.partial, sure = read && !silent.length;
+  const focused = document.activeElement && document.activeElement.href;
   document.body.dataset.answer = waiting.length ? 'waiting' : sure ? 'clear' : 'unknown';
   $('answer').textContent = waiting.length === 1 ? 'דבר אחד מחכה לך'
     : waiting.length === 2 ? 'שני דברים מחכים לך'
     : waiting.length ? `${waiting.length} דברים מחכים לך`
     : sure ? 'שום דבר לא מחכה לך'
+    : how === 'saved' ? 'בודק מה מחכה לך…'
     : read ? 'לא רשום כאן משהו שמחכה לך' : 'לא בטוח אם משהו מחכה לך';
   $('waiting').replaceChildren(...(waiting.length ? [el('ul', {}, ...waiting.map(w => {
     const action = link(w.url, w.action, 'act');
@@ -287,6 +318,8 @@ function draw(data, { failed = false } = {}) {
   }))] : []));
   const notes = [
     data.partial && 'GitHub החזיר רשימה חלקית, אז ייתכן שמשהו חסר.',
+    data.limited && `נבדקו רק ${MAX_PAGES * 100} בקשות המיזוג האחרונות. משימה ישנה יותר לא תופיע.`,
+    data.noIssues && 'רשימת הבאגים לא נקראה הפעם.',
     silent.length === 1 && `ב-${silent[0].name} עוד אין שורות מצב, אז משימות משם לא יופיעו כאן.`,
     silent.length > 1 && `ב-${silent.length} פרויקטים עוד אין שורות מצב, אז משימות משם לא יופיעו כאן.`,
   ].filter(Boolean);
@@ -294,6 +327,9 @@ function draw(data, { failed = false } = {}) {
   $('note').hidden = !notes.length;
   $('projects').replaceChildren(...PROJECTS.map(p => drawProject(p, data, waiting))
     .sort((a, b) => b.at.localeCompare(a.at)).map(p => p.card));
+  // Drawing again must not lose the reader's place
+  const again = focused && [...document.links].find(a => a.href === focused);
+  if (again) again.focus({ preventScroll: true });
   paintBar();
 }
 
@@ -304,49 +340,59 @@ function paintBar() {
 
 // ---- Loading ----
 
-let shown = null, loading = false, retry = 0;
-try { shown = JSON.parse(localStorage.getItem(SAVED)); } catch { /* no saved copy */ }
+let shown = null, loading = false, retry = 0, soon = 0;
+try {
+  const saved = JSON.parse(localStorage.getItem(SAVED));
+  if (saved && saved.at > 0 && Array.isArray(saved.pulls) && Array.isArray(saved.issues)) shown = saved;
+} catch { /* no saved copy */ }
+
+const since = at => ['-', el('time', {}, new Date(at).toLocaleString('he', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }))];
 
 async function load() {
   if (loading) return;
   loading = true;
   clearTimeout(retry);
-  $('refresh').disabled = true;
+  $('refresh').setAttribute('aria-disabled', 'true');
   $('fresh').replaceChildren(...(shown ? ['מעדכן. בינתיים, המצב מ', ...since(shown.at)] : ['קורא מ-GitHub']));
   try {
-    shown = await readGitHub();
+    shown = await readGitHub(shown);
     try { localStorage.setItem(SAVED, JSON.stringify(shown)); } catch { /* private window or full storage */ }
-    draw(shown);
+    draw(shown, 'read');
     $('fresh').textContent = `עודכן ב-${new Date(shown.at).toLocaleTimeString('he', { hour: '2-digit', minute: '2-digit' })}`;
   } catch (e) {
-    const why = !navigator.onLine ? 'אין חיבור לאינטרנט.' : e.busy ? 'GitHub עמוס כרגע.' : 'לא הצלחתי לקרוא מ-GitHub.';
+    const why = !navigator.onLine ? 'אין חיבור לאינטרנט.' : e.retryIn ? 'GitHub עמוס כרגע.' : 'לא הצלחתי לקרוא מ-GitHub.';
     const then = e.retryIn ? ` מנסה שוב בעוד ${Math.ceil(e.retryIn / 1000)} שניות.` : '';
     if (shown) {
-      draw(shown, { failed: true });
+      draw(shown, 'failed');
       $('fresh').replaceChildren(`${why}${then} זה המצב מ`, ...since(shown.at));
     } else {
       $('answer').textContent = 'אין לי עדיין מה להראות';
       $('fresh').textContent = why + (then || ' אפשר ללחוץ על רענון.');
     }
-    if (e.retryIn) retry = setTimeout(load, e.retryIn);
+    if (e.retryIn) retry = setTimeout(() => { if (!document.hidden) load(); }, e.retryIn);
     console.error(e);
   } finally {
     loading = false;
-    $('refresh').disabled = false;
+    $('refresh').removeAttribute('aria-disabled');
   }
 }
 
-const since = at => ['-', el('time', {}, new Date(at).toLocaleString('he', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }))];
-
-try { if (shown) draw(shown); } catch { shown = null; }
+if (shown) draw(shown, 'saved');
 paintBar();
 load();
 $('refresh').addEventListener('click', load);
 addEventListener('online', load);
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', paintBar);
-// Coming back from GitHub after ticking a box, or to a tab left open
+const night = matchMedia('(prefers-color-scheme: dark)');
+if (night.addEventListener) night.addEventListener('change', paintBar);
+// Coming back, maybe after ticking a box on GitHub: read again, at most every 20 seconds. GitHub's search can lag
+// behind the tick, so while something waits, look once more.
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && Date.now() - (shown?.at || 0) > 20000) load();
+  clearTimeout(soon);
+  if (document.hidden) return;
+  soon = setTimeout(async () => {
+    await load();
+    if (document.body.dataset.answer === 'waiting') soon = setTimeout(load, 20000);
+  }, Math.max(0, 20000 - (Date.now() - (shown ? shown.at : 0))));
 });
 </script>
 </body>

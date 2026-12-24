@@ -6,7 +6,7 @@ One page, for a phone, that says what waits for the owner and where each project
 
 ## Where the text comes from
 
-A project's pull requests start with four Hebrew lines: `מצב`, `ממך`, `החלטה`, `הצעד הבא`. The project's `pr-status` check refuses a merge without them. SmartLearn has the check; a project that doesn't have it yet shows only its last change, and the top of the page says so.
+A project's pull requests start with four Hebrew lines: `מצב`, `ממך`, `החלטה`, `הצעד הבא`. The project's `pr-status` check fails without them, and the project's ruleset (Settings > Rules > Rulesets) makes that block the merge. A project whose pull requests don't have the lines yet shows only its last change, and the top of the page says so.
 
 - A project shows `מצב` and `הצעד הבא` from its last merged pull request that has the lines.
 - The top of the page lists everything still open in **all** pull requests, merged or not. A later pull request doesn't close an earlier task, so nothing disappears by itself:
@@ -19,7 +19,7 @@ A project's pull requests start with four Hebrew lines: `מצב`, `ממך`, `ה�
 
 ## Adding a project
 
-Add a line to `PROJECTS` in `index.html`, and copy the check, the pull request template and the `CLAUDE.md` section from SmartLearn.
+Add a line to `PROJECTS` in `index.html`, copy the check, the pull request template and the `CLAUDE.md` section from SmartLearn, and make `pr-status` a required check in the new project's ruleset.
 
 ## Limits
 
