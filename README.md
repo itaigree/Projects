@@ -1,6 +1,6 @@
 # Projects
 
-One page, for a phone, that says what waits for the owner and where each project stands: https://itaigree.github.io/projects/
+One page, for a phone, that says what waits for the owner and where each project stands: https://itaigree.github.io/Projects/ (with a capital P: the lowercase address is a 404)
 
 `index.html` is the whole page. It has no build and no server: it reads GitHub's public API when it opens (one search for the pull requests, one for the open issues) and keeps the last answer in the browser for when there is no connection.
 
