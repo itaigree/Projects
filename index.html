@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>הפרויקטים שלי</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#d5dae6">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preconnect" href="https://api.github.com" crossorigin>
+<style>
+@font-face { font-family: Rubik; font-weight: 400 700; font-display: swap; src: url(fonts/rubik-hebrew.woff2) format('woff2'); unicode-range: U+0307-0308, U+0590-05FF, U+200C-2010, U+20AA, U+25CC, U+FB1D-FB4F; }
+@font-face { font-family: Rubik; font-weight: 400 700; font-display: swap; src: url(fonts/rubik-latin.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+
+:root {
+  color-scheme: light dark;
+  --ground: #eef1f6; --ink: #171c2b; --muted: #545c72; --line: #cfd5e3; --link: #2746c7;
+  --field: #d5dae6; --field-ink: #171c2b; --field-muted: #464e63; --field-line: #b3bbcd;
+}
+/* The top of the page is coloured by its answer: something waits, nothing waits, or not known */
+[data-answer="waiting"] { --field: #ffc531; --field-ink: #241a00; --field-muted: #5a4300; --field-line: #d69d0c; }
+[data-answer="clear"] { --field: #bfe6cf; --field-ink: #0c2e1c; --field-muted: #2a5540; --field-line: #92c7a9; }
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #11141d; --ink: #e6e9f2; --muted: #a0a8bd; --line: #2c3345; --link: #a3b6ff;
+    --field: #232939; --field-ink: #e6e9f2; --field-muted: #b0b8cc; --field-line: #3c4560;
+  }
+  [data-answer="waiting"] { --field: #453300; --field-ink: #ffe2a0; --field-muted: #dfc27c; --field-line: #75590f; }
+  [data-answer="clear"] { --field: #123524; --field-ink: #c8f0d8; --field-muted: #97c9ad; --field-line: #26573d; }
+}
+
+* { box-sizing: border-box; margin: 0; }
+body { font: 400 1rem/1.55 Rubik, system-ui, sans-serif; background: var(--ground); color: var(--ink); overflow-wrap: anywhere; -webkit-text-size-adjust: 100%; }
+::selection { background: var(--ink); color: var(--ground); }
+:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; border-radius: 4px; }
+.wrap { max-width: 42rem; margin-inline: auto; padding-inline: max(1.25rem, env(safe-area-inset-left), env(safe-area-inset-right)); }
+a { color: var(--link); text-underline-offset: .2em; text-decoration-thickness: 1px; }
+a:hover { text-decoration-thickness: 2px; }
+code { font: .9em ui-monospace, Menlo, Consolas, monospace; }
+ul { list-style: none; padding: 0; }
+time { font-variant-numeric: tabular-nums; }
+
+.field { background: var(--field); color: var(--field-ink); padding-block: max(1.75rem, env(safe-area-inset-top)) .75rem; transition: background-color .2s ease-out; }
+.field a, .field button { color: inherit; }
+h1 { font-size: 2rem; line-height: 1.2; font-weight: 600; letter-spacing: -.01em; text-wrap: balance; }
+.waiting li { padding-block: 1.125rem .375rem; border-top: 1px solid var(--field-line); }
+.waiting ul { margin-top: 1.25rem; }
+.waiting .from { display: flex; justify-content: space-between; gap: 1rem; font-size: .875rem; color: var(--field-muted); }
+.waiting .from b { font-weight: 600; color: var(--field-ink); }
+.waiting .text { font-size: 1.125rem; line-height: 1.5; white-space: pre-line; }
+.note { margin-top: .75rem; color: var(--field-muted); }
+.fresh { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-top: .75rem; border-top: 1px solid var(--field-line); font-size: .875rem; color: var(--field-muted); }
+
+/* Every action is at least 44px high */
+.act { display: inline-flex; align-items: center; min-height: 2.75rem; font: inherit; font-weight: 500; }
+button.act { background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: .2em; text-decoration-thickness: 1px; white-space: nowrap; }
+button.act:hover { text-decoration-thickness: 2px; }
+button.act:disabled { opacity: .6; cursor: default; text-decoration: none; }
+
+main { padding-block: .5rem 1rem; }
+.project { padding-block: 1.5rem .5rem; border-bottom: 1px solid var(--line); }
+.project header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .75rem; }
+.project h2 { font-size: 1.25rem; line-height: 1.35; font-weight: 600; }
+.project time { margin-inline-start: auto; font-size: .875rem; color: var(--muted); }
+.tag { font-size: .875rem; font-weight: 500; padding-inline: .5rem; border-radius: 4px; background: #ffc531; color: #241a00; }
+.project p, .project li { margin-top: .375rem; }
+.muted, .label { color: var(--muted); }
+.links { display: flex; flex-wrap: wrap; gap: 0 1.125rem; margin-top: .25rem; }
+.links .act { text-decoration-line: none; }
+.links .act:hover { text-decoration-line: underline; }
+footer { padding-block: .5rem max(2rem, env(safe-area-inset-bottom)); font-size: .875rem; color: var(--muted); }
+footer p + p { margin-top: .375rem; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body data-answer="unknown">
+<div class="field">
+  <div class="wrap">
+    <h1 id="answer" aria-live="polite">בודק מה מחכה לך…</h1>
+    <div class="waiting" id="waiting"></div>
+    <p class="note" id="note" hidden></p>
+    <div class="fresh"><span id="fresh" aria-live="polite">קורא מ-GitHub</span><button class="act" id="refresh" type="button">רענון</button></div>
+  </div>
+</div>
+<main class="wrap" id="projects"></main>
+<footer class="wrap">
+  <p>משימה יורדת מהרשימה כשמסמנים אותה ב-GitHub. העדכון מגיע לכאן אחרי כמה שניות.</p>
+  <p>הכול כאן ציבורי, גם באגים שתוסיף. לא לכתוב מפתחות או פרטים פרטיים.</p>
+</footer>
+<noscript>הדף צריך JavaScript כדי לקרוא את המצב מ-GitHub.</noscript>
+<script>
+const OWNER = 'itaigree';
+// To add a project, add a line. The app's address is OWNER.github.io/repo/.
+const PROJECTS = [
+  { repo: 'SmartLearn', name: 'SmartLearn' },
+  { repo: 'StockBalance', name: 'StockBalance' },
+  { repo: 'InTheMiddle', name: 'מקום באמצע' },
+  { repo: 'Gra', name: 'שיר של יום' },
+  { repo: 'introrgame', name: 'התפרצות (R)' },
+  { repo: 'smartask', name: 'SmartTask' },
+  { repo: 'Animalstoothbrush', name: 'Animal Toothbrush' },
+];
+const SAVED = 'projects-status-v1';
+const MAX_PAGES = 3; // 100 pull requests each; GitHub allows 10 searches a minute without signing in
+
+// ---- Reading a pull request's description: the same rules as .github/workflows/pr-status.yml in each repo ----
+
+const FIELDS = ['מצב', 'ממך', 'החלטה', 'הצעד הבא'];
+const FIELD = new RegExp('^\\s*(?:[-*+>]\\s+)?(?:\\*\\*)?(' + FIELDS.join('|') + ')(?:\\*\\*)?\\s*:(?:\\*\\*)?[ \\t]*(.*)$');
+const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s/;
+const BOX = /^\s*(?:[-*+]|\d+[.)])\s+\[([ xX])\]\s+(\S.*)$/;
+const NOTHING = /^(?:[-*+] )?[*_]*(?:כלום|אין)[*_]*\s*(?:[.!,;(–—-].*)?$|^אין\s+(?:כרגע\s+)?(?:החלט|שאל|שום|צורך|מה\s)/;
+const DECIDED = /^[*_]*הוחלט/;
+
+function readStatus(body) {
+  const lines = (body || '').replace(/\p{Cf}/gu, '').replace(/\r/g, '').replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/^```[\s\S]*?^```/gm, '').replace(/^(?:🤖 Generated with|https:\/\/claude\.ai\/code\/).*$/gmu, '').split('\n');
+  const found = {};
+  let current = null;
+  lines.forEach((line, i) => {
+    const m = line.match(FIELD);
+    if (m && !(m[1] in found)) { current = m[1]; found[current] = [m[2]]; return; }
+    if (/^\s*(#{1,6}\s|---+\s*$)/.test(line)) current = null;
+    else if (current && line.trim()) found[current].push(line);
+    else if (current && found[current].some(l => l.trim())
+      && !LIST_ITEM.test(lines.slice(i).find(l => l.trim()) || '')) current = null;
+  });
+  if (!found['מצב'] || !found['ממך']) return null;
+  const text = f => (found[f] || []).join('\n').trim();
+  return { state: text('מצב'), tasks: openTasks(text('ממך')), decision: openDecision(text('החלטה')), next: text('הצעד הבא') };
+}
+
+function openTasks(text) {
+  if (!text || NOTHING.test(text)) return [];
+  const tasks = [];
+  for (const line of text.split('\n')) {
+    const m = line.match(BOX);
+    if (m) tasks.push({ done: m[1] !== ' ', text: m[2] });
+    else if (tasks.length && line.trim()) tasks[tasks.length - 1].text += '\n' + line.trim();
+  }
+  // Text without boxes can't be ticked off, but it must not be lost either
+  return tasks.length ? tasks.filter(t => !t.done).map(t => t.text) : [text];
+}
+
+function openDecision(text) {
+  return !text || NOTHING.test(text) || DECIDED.test(text) ? '' : text;
+}
+
+// ---- GitHub ----
+
+async function search(query, page = 1) {
+  const url = `https://api.github.com/search/issues?q=${encodeURIComponent(query)}&sort=updated&order=desc&per_page=100&page=${page}`;
+  const res = await fetch(url, { headers: { accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(20000), cache: 'no-store' });
+  if (res.ok) return res.json();
+  const error = new Error(`GitHub ${res.status}`);
+  if ((res.status === 403 || res.status === 429)) {
+    error.busy = true;
+    const reset = Number(res.headers.get('x-ratelimit-reset')) * 1000 - Date.now();
+    if (reset > 0 && reset < 90000) error.retryIn = reset + 1000;
+  }
+  throw error;
+}
+
+async function readGitHub() {
+  // Only what the owner's account wrote: the repos are public and anyone can open an issue there
+  const mine = `author:${OWNER} ${PROJECTS.map(p => `repo:${OWNER}/${p.repo}`).join(' ')}`;
+  const [first, issues] = await Promise.all([search(`is:pr ${mine}`), search(`is:issue is:open ${mine}`)]);
+  const pages = Math.min(Math.ceil(first.total_count / 100), MAX_PAGES);
+  const more = await Promise.all(Array.from({ length: Math.max(pages - 1, 0) }, (_, i) => search(`is:pr ${mine}`, i + 2)));
+  const all = [first, ...more];
+  const repoOf = i => i.repository_url.split('/').pop();
+  const pulls = all.flatMap(p => p.items).filter(i => i.state === 'open' || i.pull_request.merged_at).map(i => ({
+    repo: repoOf(i), url: i.html_url, title: i.title, open: i.state === 'open', draft: !!i.draft,
+    at: i.pull_request.merged_at || i.created_at, status: readStatus(i.body),
+  }));
+  return {
+    at: Date.now(),
+    partial: [...all, issues].some(r => r.incomplete_results),
+    pulls: [...new Map(pulls.map(p => [p.url, p])).values()].sort((a, b) => b.at.localeCompare(a.at)),
+    issues: issues.items.map(i => ({ repo: repoOf(i), url: i.html_url, title: i.title, at: i.created_at })),
+  };
+}
+
+// ---- Drawing ----
+
+const HEBREW = /[א-ת]/;
+const $ = id => document.getElementById(id);
+
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children.filter(Boolean));
+  return node;
+}
+
+const link = (href, text, className = '') => el('a', { href, className }, text);
+// English inside the Hebrew page keeps its own direction
+const phrase = text => HEBREW.test(text) ? el('bdi', { dir: 'rtl' }, ...rich(text)) : el('bdi', { dir: 'ltr' }, ...rich(text));
+
+// **bold**, `code`, [text](https://...) and bare https:// links; everything else stays plain text
+function rich(text) {
+  const parts = [];
+  let last = 0;
+  for (const m of text.matchAll(/\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\((https:\/\/[^\s)]+)\)|https:\/\/[^\s<>)\]]*[^\s<>)\].,;:!?]/g)) {
+    parts.push(text.slice(last, m.index));
+    if (m[1]) parts.push(el('b', {}, m[1]));
+    else if (m[2]) parts.push(el('code', { dir: 'ltr' }, m[2]));
+    else if (m[3]) parts.push(link(m[4], m[3]));
+    else parts.push(el('bdi', { dir: 'ltr' }, link(m[0], m[0])));
+    last = m.index + m[0].length;
+  }
+  parts.push(text.slice(last));
+  return parts.filter(Boolean);
+}
+
+const relative = new Intl.RelativeTimeFormat('he', { numeric: 'auto' });
+function ago(at) {
+  const date = new Date(at), minutes = Math.round((Date.now() - date) / 60000);
+  const text = minutes < 1 ? 'עכשיו'
+    : minutes < 60 ? relative.format(-minutes, 'minute')
+    : minutes < 60 * 24 ? relative.format(-Math.round(minutes / 60), 'hour')
+    : minutes < 60 * 24 * 30 ? relative.format(-Math.round(minutes / 1440), 'day')
+    : date.toLocaleDateString('he', { day: 'numeric', month: 'long', year: 'numeric' });
+  // Hebrew's own format adds the number after the words: "לפני שעה (1)"
+  return el('time', { dateTime: date.toISOString(), title: date.toLocaleString('he') }, text.replace(/\s*\p{Cf}*\(\d+\)\p{Cf}*/u, ''));
+}
+
+const nameOf = repo => PROJECTS.find(p => p.repo === repo)?.name || repo;
+
+// Everything still open, from every pull request and not only the last one: a later one doesn't close an earlier task
+function waitingIn(data) {
+  return data.pulls.filter(p => p.status).flatMap(p => [
+    ...(p.status.decision ? [{ ...p, kind: 'החלטה', text: p.status.decision, action: 'לפרטים ב-GitHub' }] : []),
+    ...p.status.tasks.map(text => ({ ...p, kind: 'משימה', text, action: 'לסימון ב-GitHub' })),
+  ]);
+}
+
+function drawProject(project, data, waiting) {
+  const pulls = data.pulls.filter(p => p.repo === project.repo);
+  const merged = pulls.filter(p => !p.open);
+  const last = merged[0], told = merged.find(p => p.status);
+  const page = `https://github.com/${OWNER}/${project.repo}`;
+  const card = el('article', { className: 'project' },
+    el('header', {},
+      el('h2', {}, el('bdi', {}, project.name)),
+      waiting.some(w => w.repo === project.repo) && el('span', { className: 'tag' }, 'מחכה לך'),
+      last && ago(last.at)));
+  if (told) {
+    card.append(el('p', {}, phrase(told.status.state)));
+    if (told.status.next) card.append(el('p', {}, el('span', { className: 'label' }, 'הצעד הבא: '), phrase(told.status.next)));
+  }
+  if (last && last !== told) {
+    card.append(el('p', { className: told ? '' : 'muted' }, told ? 'שינוי אחרון: ' : 'עוד אין שורות מצב. שינוי אחרון: ', phrase(last.title)));
+  } else if (!last) card.append(el('p', { className: 'muted' }, 'לא נמצאו שינויים ב-GitHub.'));
+  const lists = [
+    ...pulls.filter(p => p.open).map(p => [p.draft ? 'טיוטה פתוחה: ' : 'בקשת מיזוג פתוחה: ', p]),
+    ...data.issues.filter(i => i.repo === project.repo).map(i => ['באג פתוח: ', i]),
+  ];
+  if (lists.length) card.append(el('ul', {}, ...lists.map(([label, item]) =>
+    el('li', {}, el('span', { className: 'label' }, label), el('a', { href: item.url }, el('bdi', { dir: 'auto' }, item.title))))));
+  const report = `${page}/issues/new?labels=bug&body=${encodeURIComponent('מה ראית:\n\nאיך לחזור על זה:\n')}`;
+  const links = el('div', { className: 'links' },
+    link(`https://${OWNER}.github.io/${project.repo}/`, 'לאפליקציה', 'act'),
+    link(last ? last.url : page, last ? 'לשינוי האחרון' : 'ל-GitHub', 'act'),
+    link(report, 'הוספת באג', 'act'));
+  for (const a of links.children) a.setAttribute('aria-label', `${a.textContent}, ${project.name}`);
+  card.append(links);
+  return { card, at: last ? last.at : '' };
+}
+
+function draw(data, { failed = false } = {}) {
+  const waiting = waitingIn(data);
+  const silent = PROJECTS.filter(p => !data.pulls.some(pr => pr.repo === p.repo && !pr.open && pr.status));
+  const read = !failed && !data.partial, sure = read && !silent.length;
+  document.body.dataset.answer = waiting.length ? 'waiting' : sure ? 'clear' : 'unknown';
+  $('answer').textContent = waiting.length === 1 ? 'דבר אחד מחכה לך'
+    : waiting.length === 2 ? 'שני דברים מחכים לך'
+    : waiting.length ? `${waiting.length} דברים מחכים לך`
+    : sure ? 'שום דבר לא מחכה לך'
+    : read ? 'לא רשום כאן משהו שמחכה לך' : 'לא בטוח אם משהו מחכה לך';
+  $('waiting').replaceChildren(...(waiting.length ? [el('ul', {}, ...waiting.map(w => {
+    const action = link(w.url, w.action, 'act');
+    action.setAttribute('aria-label', `${w.action}: ${w.text.split('\n')[0]}`);
+    return el('li', {},
+      el('div', { className: 'from' }, el('span', {}, el('b', {}, el('bdi', {}, nameOf(w.repo))), ` · ${w.kind}`), ago(w.at)),
+      el('p', { className: 'text' }, phrase(w.text)), action);
+  }))] : []));
+  const notes = [
+    data.partial && 'GitHub החזיר רשימה חלקית, אז ייתכן שמשהו חסר.',
+    silent.length === 1 && `ב-${silent[0].name} עוד אין שורות מצב, אז משימות משם לא יופיעו כאן.`,
+    silent.length > 1 && `ב-${silent.length} פרויקטים עוד אין שורות מצב, אז משימות משם לא יופיעו כאן.`,
+  ].filter(Boolean);
+  $('note').textContent = notes.join(' ');
+  $('note').hidden = !notes.length;
+  $('projects').replaceChildren(...PROJECTS.map(p => drawProject(p, data, waiting))
+    .sort((a, b) => b.at.localeCompare(a.at)).map(p => p.card));
+  paintBar();
+}
+
+// The phone's status bar takes the colour of the top of the page
+function paintBar() {
+  document.querySelector('meta[name="theme-color"]').content = getComputedStyle(document.body).getPropertyValue('--field').trim();
+}
+
+// ---- Loading ----
+
+let shown = null, loading = false, retry = 0;
+try { shown = JSON.parse(localStorage.getItem(SAVED)); } catch { /* no saved copy */ }
+
+async function load() {
+  if (loading) return;
+  loading = true;
+  clearTimeout(retry);
+  $('refresh').disabled = true;
+  $('fresh').replaceChildren(...(shown ? ['מעדכן. בינתיים, המצב מ', ...since(shown.at)] : ['קורא מ-GitHub']));
+  try {
+    shown = await readGitHub();
+    try { localStorage.setItem(SAVED, JSON.stringify(shown)); } catch { /* private window or full storage */ }
+    draw(shown);
+    $('fresh').textContent = `עודכן ב-${new Date(shown.at).toLocaleTimeString('he', { hour: '2-digit', minute: '2-digit' })}`;
+  } catch (e) {
+    const why = !navigator.onLine ? 'אין חיבור לאינטרנט.' : e.busy ? 'GitHub עמוס כרגע.' : 'לא הצלחתי לקרוא מ-GitHub.';
+    const then = e.retryIn ? ` מנסה שוב בעוד ${Math.ceil(e.retryIn / 1000)} שניות.` : '';
+    if (shown) {
+      draw(shown, { failed: true });
+      $('fresh').replaceChildren(`${why}${then} זה המצב מ`, ...since(shown.at));
+    } else {
+      $('answer').textContent = 'אין לי עדיין מה להראות';
+      $('fresh').textContent = why + (then || ' אפשר ללחוץ על רענון.');
+    }
+    if (e.retryIn) retry = setTimeout(load, e.retryIn);
+    console.error(e);
+  } finally {
+    loading = false;
+    $('refresh').disabled = false;
+  }
+}
+
+const since = at => ['-', el('time', {}, new Date(at).toLocaleString('he', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }))];
+
+try { if (shown) draw(shown); } catch { shown = null; }
+paintBar();
+load();
+$('refresh').addEventListener('click', load);
+addEventListener('online', load);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', paintBar);
+// Coming back from GitHub after ticking a box, or to a tab left open
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && Date.now() - (shown?.at || 0) > 20000) load();
+});
+</script>
+</body>
+</html>
