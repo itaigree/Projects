@@ -49,6 +49,8 @@ h1 { font-size: 2rem; line-height: 1.2; font-weight: 600; letter-spacing: -.01em
 .waiting .from { display: flex; justify-content: space-between; gap: 1rem; font-size: .875rem; color: var(--field-muted); }
 .waiting .from b { font-weight: 600; color: var(--field-ink); }
 .waiting .text { font-size: 1.125rem; line-height: 1.5; white-space: pre-line; }
+.waiting .said { margin-top: .5rem; padding-inline-start: .75rem; border-inline-start: 2px solid var(--field-ink); white-space: pre-line; }
+.waiting .links .act { text-decoration-line: underline; }
 .note { margin-top: .75rem; color: var(--field-muted); }
 .fresh { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-top: .75rem; border-top: 1px solid var(--field-line); font-size: .875rem; color: var(--field-muted); }
 
@@ -69,6 +71,22 @@ main { padding-block: .5rem 1rem; }
 .links { display: flex; flex-wrap: wrap; gap: 0 1.125rem; margin-top: .25rem; }
 .links .act { text-decoration-line: none; }
 .links .act:hover { text-decoration-line: underline; }
+
+/* Writing a comment. At the top of the screen, so the phone's keyboard doesn't cover it */
+dialog { width: min(100% - 1.5rem, 42rem); max-width: none; max-height: calc(100% - 1.5rem); margin: max(.75rem, env(safe-area-inset-top)) auto auto; padding: 1.25rem; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: 8px; background: var(--ground); color: var(--ink); }
+dialog:not([open]) { display: none; }
+dialog button { color: inherit; }
+dialog::backdrop { background: rgb(10 13 22 / .55); }
+dialog h2 { font-size: 1.25rem; line-height: 1.35; font-weight: 600; }
+dialog p { margin-top: .5rem; }
+#about { white-space: pre-line; }
+#hint, #problem { font-size: .875rem; }
+#problem { font-weight: 600; }
+textarea { display: block; width: 100%; margin-top: .75rem; padding: .625rem .75rem; font: inherit; color: inherit; background: transparent; border: 1px solid var(--muted); border-radius: 4px; resize: vertical; unicode-bidi: plaintext; text-align: start; }
+.buttons { display: flex; align-items: center; gap: 1.25rem; margin-top: .75rem; }
+button.send { padding-inline: 1.125rem; border-radius: 4px; background: var(--ink); color: var(--ground); text-decoration: none; }
+button.send:hover { text-decoration: underline; }
+
 footer { padding-block: .5rem max(2rem, env(safe-area-inset-bottom)); font-size: .875rem; color: var(--muted); }
 footer p + p { margin-top: .375rem; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
@@ -85,9 +103,19 @@ footer p + p { margin-top: .375rem; }
 </div>
 <main class="wrap" id="projects"></main>
 <footer class="wrap">
-  <p>משימה יורדת מהרשימה כשמסמנים אותה ב-GitHub. העדכון מגיע לכאן אחרי כמה שניות.</p>
-  <p>הכול כאן ציבורי, גם באגים שתוסיף. לא לכתוב מפתחות או פרטים פרטיים.</p>
+  <p>משימה יורדת מהרשימה כשמסמנים אותה ב-GitHub, ותגובה יורדת כשסוגרים אותה שם. העדכון מגיע לכאן אחרי כמה שניות.</p>
+  <p>הכול כאן ציבורי, גם באגים ותגובות שתוסיף. לא לכתוב מפתחות או פרטים פרטיים.</p>
 </footer>
+<dialog id="comment" aria-labelledby="comment-title">
+  <form id="comment-form" novalidate>
+    <h2 id="comment-title"></h2>
+    <p class="muted" id="about"></p>
+    <textarea id="text" rows="5" autofocus aria-labelledby="comment-title" aria-describedby="hint problem"></textarea>
+    <p id="problem" role="alert" hidden></p>
+    <p class="muted" id="hint">GitHub ייפתח עם התגובה מוכנה, ושם לוחצים Create. התגובה ציבורית, אז בלי מפתחות או פרטים פרטיים.</p>
+    <div class="buttons"><button class="act send" type="submit">המשך ל-GitHub</button><button class="act" id="close" type="button">סגירה</button></div>
+  </form>
+</dialog>
 <noscript>הדף צריך JavaScript כדי לקרוא את המצב מ-GitHub.</noscript>
 <script>
 const OWNER = 'itaigree';
@@ -101,7 +129,7 @@ const PROJECTS = [
   { repo: 'smartask', name: 'SmartTask' },
   { repo: 'Animalstoothbrush', name: 'Animal Toothbrush' },
 ];
-const SAVED = 'projects-status-v2'; // a new number whenever the saved shape changes
+const SAVED = 'projects-status-v3'; // a new number whenever the saved shape changes
 const MAX_PAGES = 3; // 100 pull requests each; GitHub allows 10 searches a minute without signing in
 
 // ---- Reading a pull request's description: the same rules as .github/workflows/pr-status.yml in each repo ----
@@ -163,6 +191,33 @@ function openDecision(text) {
   return NOTHING.test(text) || /^(?:אין|לא נדרש|לא צריך)/.test(text) ? '' : text;
 }
 
+// ---- Comments ----
+// A comment is an issue in the project's repo. Issues are what a project's CLAUDE.md tells the next session to look at; a
+// comment on a merged pull request reaches nobody. The page has no key to write with, so it opens GitHub's new-issue page
+// with everything filled in, and the owner creates it there.
+
+const COMMENT = 'תגובה:';
+const MAX_URL = 7000; // GitHub refuses addresses over about 8,000 characters, and a Hebrew letter takes six
+
+const cut = (text, max) => { const chars = Array.from(text); return chars.length > max ? chars.slice(0, max - 1).join('') + '…' : text; };
+
+// What a comment is about: a task or a decision, or '' for the project as a whole. readComment finds it again by this text.
+const aboutOf = target => target.url ? `על ה${target.kind}: ${target.url}\n> ${cut(target.text.split('\n')[0].trim(), 120)}` : '';
+
+function commentUrl(target, text) {
+  const about = aboutOf(target);
+  const title = `${COMMENT} ${cut(text.split('\n')[0], 60)}`, body = text + (about && `\n\n---\n${about}`);
+  return `https://github.com/${OWNER}/${target.repo}/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
+}
+
+const SOURCE = /\n\n---\n(על ה(?:משימה|החלטה): [\s\S]*)$/;
+function readComment({ title, body }) {
+  if (!title.startsWith(COMMENT)) return {};
+  const all = '\n\n' + (body || '').replace(/\r/g, '').trim(), source = all.match(SOURCE);
+  const text = (source ? all.slice(0, source.index) : all).trim();
+  return { comment: text || title.slice(COMMENT.length).trim() || 'בלי טקסט', about: source ? source[1] : '' };
+}
+
 // ---- GitHub ----
 
 async function search(query, page = 1) {
@@ -205,7 +260,7 @@ async function readGitHub(before) {
     limited: first.total_count > MAX_PAGES * 100,
     noIssues: !issues || issues.incomplete_results,
     pulls: [...new Map(pulls.map(p => [p.url, p])).values()].sort((a, b) => b.at.localeCompare(a.at)),
-    issues: issues ? issues.items.map(i => ({ repo: repoOf(i), url: i.html_url, title: i.title, at: i.created_at })) : before ? before.issues : [],
+    issues: issues ? issues.items.map(i => ({ repo: repoOf(i), url: i.html_url, title: i.title, at: i.created_at, ...readComment(i) })) : before ? before.issues : [],
   };
 }
 
@@ -263,6 +318,8 @@ function waitingIn(data) {
   ]);
 }
 
+const isAbout = (issue, w) => issue.comment && issue.repo === w.repo && issue.about === aboutOf(w);
+
 function drawProject(project, data, waiting) {
   const pulls = data.pulls.filter(p => p.repo === project.repo);
   const merged = pulls.filter(p => !p.open);
@@ -282,7 +339,9 @@ function drawProject(project, data, waiting) {
   } else if (!last) card.append(el('p', { className: 'muted' }, 'לא נמצאו שינויים ב-GitHub.'));
   const lists = [
     ...pulls.filter(p => p.open).map(p => [p.draft ? 'טיוטה פתוחה: ' : 'בקשת מיזוג פתוחה: ', p]),
-    ...data.issues.filter(i => i.repo === project.repo).map(i => ['באג פתוח: ', i]),
+    // A comment on something that still waits is shown there, at the top
+    ...data.issues.filter(i => i.repo === project.repo && !waiting.some(w => isAbout(i, w)))
+      .map(i => i.comment ? ['תגובה פתוחה: ', { url: i.url, title: cut(i.comment.split('\n')[0], 120) }] : ['באג פתוח: ', i]),
   ];
   if (lists.length) card.append(el('ul', {}, ...lists.map(([label, item]) =>
     el('li', {}, el('span', { className: 'label' }, label), el('a', { href: item.url }, el('bdi', { dir: 'auto' }, item.title))))));
@@ -290,10 +349,21 @@ function drawProject(project, data, waiting) {
   const links = el('div', { className: 'links' },
     link(`https://${OWNER}.github.io/${project.repo}/`, 'לאפליקציה', 'act'),
     link(last ? last.url : page, last ? 'לשינוי האחרון' : 'ל-GitHub', 'act'),
-    link(report, 'הוספת באג', 'act'));
+    link(report, 'הוספת באג', 'act'),
+    commentLink({ repo: project.repo }));
   for (const a of links.children) a.setAttribute('aria-label', `${a.textContent}, ${project.name}`);
   card.append(links);
   return { card, at: last ? last.at : '' };
+}
+
+function commentLink(target) {
+  const a = link(commentUrl(target, ''), 'תגובה', 'act');
+  // Without <dialog> (iPhones before iOS 15.4) the link itself opens GitHub, and the comment is written there
+  if ($('comment').showModal) {
+    a.setAttribute('aria-haspopup', 'dialog');
+    a.addEventListener('click', e => { if (!e.ctrlKey && !e.metaKey && !e.shiftKey) e.preventDefault(), openComment(target, a.href); });
+  }
+  return a;
 }
 
 // how: 'read' just now, 'saved' and being read again, or 'failed' to read again
@@ -311,15 +381,19 @@ function draw(data, how) {
     : read ? 'לא רשום כאן משהו שמחכה לך' : 'לא בטוח אם משהו מחכה לך';
   $('waiting').replaceChildren(...(waiting.length ? [el('ul', {}, ...waiting.map(w => {
     const action = link(w.url, w.action, 'act');
+    const comment = commentLink(w);
     action.setAttribute('aria-label', `${w.action}: ${w.text.split('\n')[0]}`);
+    comment.setAttribute('aria-label', `תגובה: ${w.text.split('\n')[0]}`);
     return el('li', {},
       el('div', { className: 'from' }, el('span', {}, el('b', {}, el('bdi', {}, nameOf(w.repo))), ` · ${w.kind}`), ago(w.at)),
-      el('p', { className: 'text' }, phrase(w.text)), action);
+      el('p', { className: 'text' }, phrase(w.text)),
+      ...data.issues.filter(i => isAbout(i, w)).map(i => el('p', { className: 'said' }, link(i.url, 'התגובה שלך'), ': ', phrase(i.comment))),
+      el('div', { className: 'links' }, action, comment));
   }))] : []));
   const notes = [
     data.partial && 'GitHub החזיר רשימה חלקית, אז ייתכן שמשהו חסר.',
     data.limited && `נבדקו רק ${MAX_PAGES * 100} בקשות המיזוג האחרונות. משימה ישנה יותר לא תופיע.`,
-    data.noIssues && 'רשימת הבאגים לא נקראה הפעם.',
+    data.noIssues && 'הבאגים והתגובות לא נקראו הפעם.',
     silent.length === 1 && `ב-${silent[0].name} עוד אין שורות מצב, אז משימות משם לא יופיעו כאן.`,
     silent.length > 1 && `ב-${silent.length} פרויקטים עוד אין שורות מצב, אז משימות משם לא יופיעו כאן.`,
   ].filter(Boolean);
@@ -337,6 +411,62 @@ function draw(data, how) {
 function paintBar() {
   document.querySelector('meta[name="theme-color"]').content = getComputedStyle(document.body).getPropertyValue('--field').trim();
 }
+
+// ---- Writing a comment ----
+
+// What was typed is kept until the comment is seen on GitHub, since the page can't know whether it was created there
+const DRAFTS = 'projects-drafts-v1';
+let drafts = {}, writing = null;
+try { drafts = JSON.parse(localStorage.getItem(DRAFTS)) || {}; } catch { /* nothing typed before */ }
+const keepDrafts = () => { try { localStorage.setItem(DRAFTS, JSON.stringify(drafts)); } catch { /* private window or full storage */ } };
+const draftKey = (repo, about) => `${repo} ${about}`;
+
+function openComment(target, href) {
+  writing = { target, href, key: draftKey(target.repo, aboutOf(target)) };
+  $('comment-title').replaceChildren(target.kind ? `תגובה על ה${target.kind} · ` : 'תגובה · ', el('bdi', {}, nameOf(target.repo)));
+  $('about').replaceChildren(...(target.text ? [phrase(target.text)] : []));
+  $('about').hidden = !target.text;
+  $('text').value = drafts[writing.key] ? drafts[writing.key].text : '';
+  $('problem').hidden = true;
+  $('comment').showModal();
+}
+
+$('text').addEventListener('input', () => {
+  $('problem').hidden = true;
+  if ($('text').value.trim()) drafts[writing.key] = { text: $('text').value, sent: 0 };
+  else delete drafts[writing.key];
+  keepDrafts();
+});
+
+$('comment-form').addEventListener('submit', e => {
+  e.preventDefault();
+  const text = $('text').value.replace(/\r/g, '').trim(), url = commentUrl(writing.target, text);
+  const problem = !text ? 'עוד לא נכתבה תגובה.' : url.length > MAX_URL ? 'התגובה ארוכה מדי כדי לעבור ל-GitHub. כדאי לקצר אותה, או לחלק לשתיים.' : '';
+  $('problem').textContent = problem;
+  $('problem').hidden = !problem;
+  if (problem) return $('text').focus();
+  drafts[writing.key] = { text, sent: Date.now() };
+  keepDrafts();
+  $('comment').close(); // so that coming back doesn't look like the comment wasn't sent
+  location.href = url;
+});
+
+$('close').addEventListener('click', () => $('comment').close());
+$('comment').addEventListener('close', () => {
+  // The link that opened it may have been drawn again meanwhile
+  const opener = [...document.links].find(a => a.href === writing.href);
+  if (opener) opener.focus({ preventScroll: true });
+});
+
+function forgetSent(issues) {
+  for (const i of issues) {
+    const key = draftKey(i.repo, i.about), draft = drafts[key];
+    // Five minutes, because the phone's clock may be off
+    if (i.comment && draft && draft.sent && Date.parse(i.at) > draft.sent - 300000) delete drafts[key];
+  }
+  keepDrafts();
+}
+const justSent = () => Object.values(drafts).some(d => d.sent > Date.now() - 120000);
 
 // ---- Loading ----
 
@@ -357,6 +487,7 @@ async function load() {
   try {
     shown = await readGitHub(shown);
     try { localStorage.setItem(SAVED, JSON.stringify(shown)); } catch { /* private window or full storage */ }
+    forgetSent(shown.issues);
     draw(shown, 'read');
     $('fresh').textContent = `עודכן ב-${new Date(shown.at).toLocaleTimeString('he', { hour: '2-digit', minute: '2-digit' })}`;
   } catch (e) {
@@ -379,19 +510,20 @@ async function load() {
 
 if (shown) draw(shown, 'saved');
 paintBar();
-load();
+// Back from GitHub right after sending a comment: its search can lag, so look once more
+load().then(() => { if (justSent()) soon = setTimeout(load, 20000); });
 $('refresh').addEventListener('click', load);
 addEventListener('online', load);
 const night = matchMedia('(prefers-color-scheme: dark)');
 if (night.addEventListener) night.addEventListener('change', paintBar);
 // Coming back, maybe after ticking a box on GitHub: read again, at most every 20 seconds. GitHub's search can lag
-// behind the tick, so while something waits, look once more.
+// behind the tick, so while something waits, or a comment was just sent, look once more.
 document.addEventListener('visibilitychange', () => {
   clearTimeout(soon);
   if (document.hidden) return;
   soon = setTimeout(async () => {
     await load();
-    if (document.body.dataset.answer === 'waiting') soon = setTimeout(load, 20000);
+    if (document.body.dataset.answer === 'waiting' || justSent()) soon = setTimeout(load, 20000);
   }, Math.max(0, 20000 - (Date.now() - (shown ? shown.at : 0))));
 });
 </script>
