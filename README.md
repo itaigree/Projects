@@ -17,6 +17,15 @@ A project's pull requests start with four Hebrew lines: `מצב`, `ממך`, `ה�
 
 `readStatus` follows the same rules as `.github/workflows/pr-status.yml` in each project. Change them together.
 
+## Comments
+
+`תגובה` on a task, a decision or a project opens a box to write in. The page has no key, so it can't post by itself: it opens GitHub's new-issue page with the comment filled in, and the owner presses Create there.
+
+- A comment is an **issue** in the project's repo, with a title that starts with `תגובה:`. Each project's `CLAUDE.md` tells a session to look at the owner's open issues when it starts; a comment on a merged pull request reaches nobody.
+- A comment on a task or a decision ends with a link to its pull request and a quote of its first line. That is how the page finds where to show it, so if either is changed, the comment moves to the project's own list.
+- It is shown until the issue is closed. The task or decision it is about stays on the list, by the rules above.
+- What was typed is kept in the browser until the comment is seen on GitHub.
+
 ## Adding a project
 
 Add a line to `PROJECTS` in `index.html`, copy the check, the pull request template and the `CLAUDE.md` section from SmartLearn, and make `pr-status` a required check in the new project's ruleset.
@@ -25,6 +34,7 @@ Add a line to `PROJECTS` in `index.html`, copy the check, the pull request templ
 
 - GitHub allows 10 searches a minute without signing in; the page uses two or three each time it opens. If GitHub refuses, the page says so and tries again by itself.
 - It reads the 300 most recently updated pull requests.
-- Everything here is public. No keys or private details in the lines or in issues.
+- A comment travels in a web address, so it can hold about 900 Hebrew letters. The page says so when it is too long.
+- Everything here is public. No keys or private details in the lines, in issues or in comments.
 
 The Rubik font is served from `fonts/` under the OFL.
